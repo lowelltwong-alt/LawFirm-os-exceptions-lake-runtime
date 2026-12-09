@@ -31,7 +31,9 @@ This repo owns append-only runtime/audit evidence support. It consumes contracts
 - `scripts/ci_check_contract_lock.py` - read-only lock-shape guardrail.
 - `scripts/update_contract_lock.py` - explicit local lock refresh tool; writes only this repo's `contracts.lock.json` when intentionally run.
 - `config/validation-runtime-policy.yaml` - minimum runtime ceiling policy for full and focused pytest validation.
-- `scripts/run_full_pytest.py` - required pytest wrapper that applies the validation runtime policy marker and long timeout.
+- `scripts/run_full_pytest.py` - required pytest wrapper that applies the validation runtime policy marker and long timeout, and resolves the contract checkout on a fresh clone.
+- `scripts/bootstrap_contracts.py` - fetches the Semantic Substrate commit pinned in `contracts.lock.json` into the git-ignored `.contracts/` cache; read-only toward the substrate.
+- `scripts/demo.py` - one-command synthetic walkthrough of policy gate, contract validation, append-only storage, and audit.
 - `scripts/validate_intake_lake_admission_review.py` - deterministic validator for the candidate intake Lake admission docket.
 - `scripts/validate_intake_lake_admission_review_packet.py` - deterministic validator for Orchestrator-produced intake Lake admission-review packets; report-only and no storage admission.
 - `registry/intake-lake-admission-review-registry.json` - local candidate-only registry for budget evidence mapping and carrier rejection admission planning.
@@ -41,7 +43,7 @@ This repo owns append-only runtime/audit evidence support. It consumes contracts
 `contracts.lock.json` currently pins:
 
 - `contract_repo: LawFirm-os-semantic-substrate`
-- `contract_sha: 43991155f0286e6d8bc5ba0bfe6b42407b1b3f12`
+- `contract_sha: 8b0129eafcb8558b71d2d54e5f4a4dc6e922caeb`
 - `generated_by: exceptions-lake-runtime-main`
 
 The runtime consumes substrate contracts read-only. Canonical `route_id` and `event_class` authority belongs to the substrate.

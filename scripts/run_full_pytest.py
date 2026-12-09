@@ -17,6 +17,7 @@ POLICY_PATH = REPO_ROOT / "config" / "validation-runtime-policy.yaml"
 DEFAULT_MINIMUM_TIMEOUT_SECONDS = 3600
 POLICY_MARKER_ENV_VAR = "LAWFIRM_OS_VALIDATION_RUNTIME_POLICY"
 POLICY_MARKER_VALUE = "exceptions-lake-validation-runtime-policy.v1"
+CONTRACT_REPO_ENV_VAR = "EXCEPTIONS_LAKE_CONTRACT_REPO_PATH"
 
 
 def _load_policy() -> dict[str, Any]:
@@ -66,6 +67,21 @@ def validation_environment(base_env: Mapping[str, str] | None = None) -> dict[st
     return env
 
 
+def resolve_contract_repo_path() -> Path:
+    """Resolve the contract checkout tests need, fetching the pinned commit on a fresh clone.
+
+    An explicit EXCEPTIONS_LAKE_CONTRACT_REPO_PATH always wins. Otherwise this
+    uses a sibling checkout when one exists, and falls back to fetching the
+    commit pinned in contracts.lock.json into the git-ignored .contracts/ cache.
+    """
+    scripts_dir = str(Path(__file__).resolve().parent)
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import bootstrap_contracts
+
+    return bootstrap_contracts.ensure_contract_checkout(REPO_ROOT)
+
+
 def pytest_command(pytest_args: list[str]) -> list[str]:
     return [
         sys.executable,
@@ -88,11 +104,20 @@ def main(argv: list[str] | None = None) -> int:
         f"Running {' '.join(command)} with validation timeout {timeout_seconds}s",
         flush=True,
     )
+    env = validation_environment()
+    if not env.get(CONTRACT_REPO_ENV_VAR):
+        try:
+            env[CONTRACT_REPO_ENV_VAR] = str(resolve_contract_repo_path())
+        except RuntimeError as exc:
+            print(f"Contract checkout unavailable: {exc}", file=sys.stderr)
+            return 2
+        print(f"Using contract checkout {env[CONTRACT_REPO_ENV_VAR]}", flush=True)
+
     try:
         completed = subprocess.run(
             command,
             check=False,
-            env=validation_environment(),
+            env=env,
             timeout=timeout_seconds,
         )
     except subprocess.TimeoutExpired:

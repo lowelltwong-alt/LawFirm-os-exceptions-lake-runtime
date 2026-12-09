@@ -1,9 +1,29 @@
 # Local Development
 
+## Quickstart (fresh clone, no setup)
+
+```bash
+python -m pip install -e ".[dev]"
+python scripts/demo.py             # synthetic end-to-end walkthrough
+python scripts/run_full_pytest.py  # full test suite
+```
+
+Both commands resolve the contract checkout for you, in this order:
+
+1. `EXCEPTIONS_LAKE_CONTRACT_REPO_PATH`, when you set it (never overridden);
+2. `./LawFirm-os-semantic-substrate` (the GitHub Actions layout);
+3. `../LawFirm-os-semantic-substrate` (a sibling checkout);
+4. `.contracts/LawFirm-os-semantic-substrate`, fetched once by `scripts/bootstrap_contracts.py` at exactly the `contract_sha` pinned in `contracts.lock.json`.
+
+The `.contracts/` cache is git-ignored and is a real git checkout, so the fail-closed pin check still applies. Nothing from the contract repository is copied into this repository's history. The fetch needs network access once; after that everything runs offline. Forks can set `CONTRACT_ONTOLOGY_REPOSITORY=owner/name` to fetch from their own substrate fork, the same override CI uses.
+
+The rest of this page covers the manual setup, which you only need when developing against your own substrate checkout.
+
 ## Prerequisites
 
 - Python 3.11+
-- a local git checkout of your **Law Firm OS Semantic Substrate** contract repository (example GitHub slug: `your-org/LawFirm-os-semantic-substrate`)
+- git
+- optionally, a local git checkout of your **Law Firm OS Semantic Substrate** contract repository (example GitHub slug: `your-org/LawFirm-os-semantic-substrate`)
 
 ## CI-equivalent command sequence (local-first)
 

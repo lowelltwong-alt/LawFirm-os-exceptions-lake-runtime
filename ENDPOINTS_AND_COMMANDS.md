@@ -6,13 +6,19 @@ All current surfaces are local library calls, local CLI commands, and local vali
 
 ## Environment
 
-Most runtime commands that load contracts require:
+`python scripts/run_full_pytest.py` and `python scripts/demo.py` resolve the pinned contract checkout on their own (see `scripts/bootstrap_contracts.py`). The `exceptions-lake` CLI still requires an explicit path:
+
+```bash
+export EXCEPTIONS_LAKE_CONTRACT_REPO_PATH="$(python scripts/bootstrap_contracts.py --force)"
+```
+
+or, with your own checkout at the pinned commit:
 
 ```powershell
 $env:EXCEPTIONS_LAKE_CONTRACT_REPO_PATH = 'C:\path\to\LawFirm-os-semantic-substrate'
 ```
 
-The current lock points to substrate commit `43991155f0286e6d8bc5ba0bfe6b42407b1b3f12`.
+The current lock points to substrate commit `8b0129eafcb8558b71d2d54e5f4a4dc6e922caeb`.
 
 ## CLI
 

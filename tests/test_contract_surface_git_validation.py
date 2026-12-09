@@ -16,7 +16,12 @@ if str(SRC_ROOT) not in sys.path:
 from exceptions_lake_runtime.config import CONTRACT_REPO_ENV_VAR
 from exceptions_lake_runtime.contract_loader import HASH_ALGORITHM, ContractLoadError, ContractLoader
 
-SEMANTIC_SUBSTRATE_SCRIPTS = REPO_ROOT.parent / "LawFirm-os-semantic-substrate" / "scripts"
+# Resolved at import time, before fixtures repoint the env var at a temp copy.
+_SOURCE_SUBSTRATE = Path(
+    os.environ.get(CONTRACT_REPO_ENV_VAR)
+    or REPO_ROOT.parent / "LawFirm-os-semantic-substrate"
+)
+SEMANTIC_SUBSTRATE_SCRIPTS = _SOURCE_SUBSTRATE / "scripts"
 
 _SURFACE_ID = "lawfirm_os_semantic_substrate.consumer_contract_surface.v1"
 _REGISTRY = "registry/contract-surface-registry.json"
@@ -34,7 +39,7 @@ def _git_head(repo: Path) -> str:
 
 def test_committed_tree_surface_matches_canonical_script(runtime_config) -> None:
     if not SEMANTIC_SUBSTRATE_SCRIPTS.is_dir():
-        pytest.skip("Sibling LawFirm-os-semantic-substrate/scripts not found")
+        pytest.skip("LawFirm-os-semantic-substrate/scripts not found in contract checkout")
     repo = runtime_config.contract_repo_root
     sha = _git_head(repo)
     env = {**os.environ, "PYTHONPATH": str(SEMANTIC_SUBSTRATE_SCRIPTS)}

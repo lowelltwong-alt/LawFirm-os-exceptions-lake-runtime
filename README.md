@@ -1,54 +1,131 @@
 # exceptions-lake-runtime
 
-Canonical machine name: `exceptions-lake-runtime-main`. Human label: Law Firm OS Exceptions Lake Runtime. Plane: evidence. Sibling repos: `LawFirm-os-semantic-substrate` (control plane), `LawFirm-os-orchestrator` (execution plane). For sibling-repo names and authority order across repos, see substrate `governance/CROSS_REPO_MAP.md`.
+[![CI](https://github.com/lowelltwong-alt/LawFirm-os-exceptions-lake-runtime/actions/workflows/ci.yml/badge.svg)](https://github.com/lowelltwong-alt/LawFirm-os-exceptions-lake-runtime/actions/workflows/ci.yml)
 
-`exceptions-lake-runtime-main` is a library-first, non-production MVP runtime skeleton for governed Exceptions Lake processing.
+**An evidence store for the moments an AI system gets something wrong, built so that the evidence can be trusted.**
 
-It consumes versioned contracts from the authoritative **Law Firm OS Semantic Substrate** (canonical machine name `LawFirm-os-semantic-substrate`) (contract) repository.
+When an AI workflow in a law firm misses a retrieval, escalates, or conflicts with an authority rule, that event is worth more than a log line. It is the raw material for the next eval, the next guardrail, and the next process change. This runtime is the place those events land. It decides what is allowed in, validates it against contracts it does not own, stores it append-only, and records every decision it makes, including the refusals.
 
-- **CI default:** the clone source is the `CONTRACT_ONTOLOGY_REPOSITORY` environment variable in [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (set to a public ontology slug for reproducible builds).
-- **Local development:** set `EXCEPTIONS_LAKE_CONTRACT_REPO_PATH` to your git checkout of that contract repository (any path; see `docs/LOCAL_DEV.md`). Plain ZIP/archive extractions are review artifacts, not verifiable runtime contract sources.
+Everything here runs on synthetic data. It is a library-first, non-production MVP with no model calls, no connectors, and no network services.
 
-This repo does not redefine schema meaning, lifecycle states, mutation authority, or promotion authority. Runtime observations may become exception candidates only. Canonical change still requires the governed path:
+## Try it in two commands
+
+Requires Python 3.11+ and git.
+
+```bash
+python -m pip install -e ".[dev]"
+python scripts/demo.py
+```
+
+The demo pushes four synthetic events through the real admission pipeline:
+
+```text
+[2] Ingest a valid synthetic exception event
+    event                  EXC-900001 (retrieval_miss)
+    accepted / stored      True / True
+
+[3] Try an event with an invented route_id
+    accepted / stored      False / False
+    refused by             contract validation: route.route_id: unknown route_id 'route.made_up.v9'.
+
+[4] Try an envelope flagged as real client data
+    accepted / stored      False / False
+    refused by             policy gate: real_client_data_must_be_false
+
+[5] Try an event that attempts to mutate canon directly
+    accepted / stored      False / False
+    refused by             contract validation: canonical_mutation_control.direct_mutation_attempted must be false.
+
+[6] What did the lake keep?
+    events stored          1
+    audit records          4
+```
+
+One event is stored, three are refused, and all four decisions are in the audit log. Run the test suite the same way, with no setup:
+
+```bash
+python scripts/run_full_pytest.py
+```
+
+## How it works
+
+```mermaid
+flowchart LR
+    E["Synthetic exception event"] --> P{"Policy gate<br/>deny by default"}
+    P -- denied --> A[("Audit log<br/>append-only")]
+    P -- allowed --> V{"Contract validation<br/>schema + route registry"}
+    V -- invalid --> A
+    V -- valid --> S[("Event store<br/>append-only")]
+    S --> A
+    S --> C["Pressure-vector candidate<br/>in memory, not canonical"]
+    K["Pinned contracts<br/>separate repo, exact git SHA"] -. read-only .-> V
+```
+
+The design choices that matter:
+
+- **Deny by default.** The policy gate runs first and only admits envelopes explicitly marked synthetic, with every real-data flag set to false. Anything else is refused before validation even starts.
+- **Contracts live somewhere else.** Schemas, route IDs, and reason codes are owned by a separate repository, [LawFirm-os-semantic-substrate](https://github.com/lowelltwong-alt/LawFirm-os-semantic-substrate). This runtime reads them and never defines or edits them, so the system that records failures cannot quietly redefine what a failure is.
+- **Pinned and verified.** `contracts.lock.json` names one exact contract commit and a hash of the contract surface. The loader checks both and fails closed on any drift.
+- **Append-only evidence.** Events and audit records are only ever appended. Refusals are audited too, so the log shows what was kept out as well as what got in.
+- **Evidence is not authority.** The furthest this runtime goes is a draft pressure-vector candidate. Changing canonical rules still requires the governed path, with a human decision at the end:
 
 ```text
 exception-event -> pressure-vector -> adaptation-proposal -> promotion-decision
 ```
 
-## What this MVP does
+Beyond the core ingest flow, the package also includes dry-run admission of orchestrator evidence packets with hash verification (`evidence_packet_admission.py`, `validators/`), defect records that turn into eval candidates and acceptance-test steps (`generators/`, `eval_suites/`), a tripwire that proves eval minting did not modify the contract checkout (`governance/`), and a synthetic insurance-budget proof of concept (`insurance_budget_poc.py`, `examples/insurance_budget_poc/`).
 
-This MVP proves one safe synthetic flow:
+## Fresh clones just work
 
-```text
-synthetic exception candidate
--> deny-by-default policy check
--> contract validation
--> append-only local event store
--> append-only local audit log
--> synthetic pressure-vector candidate in memory only
+The contracts are in another repository, and the runtime insists on a real git checkout at the pinned commit. To keep that rule without making setup painful, `scripts/bootstrap_contracts.py` fetches exactly the pinned commit into a git-ignored `.contracts/` folder the first time the demo or the tests need it, then verifies the checkout SHA. Nothing is vendored or copied into this repository's history.
+
+If you already have a checkout, it is used instead. The resolution order is:
+
+1. `EXCEPTIONS_LAKE_CONTRACT_REPO_PATH`, when set
+2. `./LawFirm-os-semantic-substrate` (the GitHub Actions layout)
+3. `../LawFirm-os-semantic-substrate` (a sibling checkout)
+4. `.contracts/LawFirm-os-semantic-substrate`, fetched at the pinned SHA
+
+CI runs both paths on every push: one job with an explicit contract checkout, and one that starts from a bare clone and runs the demo and the full suite. See `docs/LOCAL_DEV.md` for manual setup and fork overrides.
+
+## Tests
+
+```bash
+python scripts/run_full_pytest.py                       # full suite
+python scripts/run_full_pytest.py tests/test_cli.py -q  # focused run
+python scripts/ci_check_contract_lock.py                # lock file shape check
 ```
 
-It also supports a metadata-only future readiness surface:
+Use the wrapper for all runs. Direct pytest invocation is blocked by `config/validation-runtime-policy.yaml` so that slow contract-fixture tests always get the configured timeout ceiling.
 
-```text
-non_synthetic_dry_run_preflight
--> readiness check only
--> audit-only dry run result
--> no event persistence
+The suite covers contract loading and pin enforcement, surface-hash locking, policy denial, append-only storage and audit, canon non-mutation, evidence-packet admission, defect-to-eval generation, the CLI, and the fresh-clone bootstrap.
+
+## Command line
+
+The demo and tests find the contracts on their own. The installed `exceptions-lake` CLI takes an explicit path, in keeping with its fail-closed design:
+
+```bash
+export EXCEPTIONS_LAKE_CONTRACT_REPO_PATH="$(python scripts/bootstrap_contracts.py --force)"
+
+exceptions-lake health
+exceptions-lake ingest-synthetic examples/synthetic_exception_event.json
+exceptions-lake list-events
+exceptions-lake build-pressure-candidate
+exceptions-lake non-synthetic-preflight examples/non_synthetic_readiness.example.json
 ```
 
-Implemented surfaces:
+The readiness example is metadata-only and dry-run-only. Replace its `contract_sha` with the currently pinned contract SHA before expecting a ready result. `python scripts/update_contract_lock.py` refreshes the pin when you intentionally adopt a new contract commit.
 
-- contract loading from a local contract repo path
-- contract pinning via `contracts.lock.json`
-- JSON Schema validation for synthetic `exception-event` payloads
-- route-registry checks for governed exception intake
-- deny-by-default runtime policy gate
-- append-only local JSONL event store
-- append-only local JSONL audit log
-- in-memory synthetic pressure-vector candidate builder
-- pure Python facade for health, ingest, and list operations
-- local CLI for synthetic runtime operations and dry-run preflight
+## Project layout
+
+```text
+src/exceptions_lake_runtime/   runtime library and CLI
+scripts/                       demo, contract bootstrap, test wrapper, validators
+tests/                         pytest suite
+examples/                      synthetic events and proof-of-concept cases
+contracts.lock.json            pinned contract commit and surface hash
+docs/                          boundaries, local development, event references
+```
 
 ## What this MVP is not
 
@@ -72,16 +149,23 @@ It does not include:
 
 HTTP is intentionally out of scope for this first implementation so we can keep the MVP small, library-first, and easy to validate locally.
 
-## Pre-PR checklist (local-first, mirrors CI)
+## Where this fits
 
-1. `python -m pip install -e ".[dev]"`
-2. `python scripts/ci_check_contract_lock.py`
-3. Point `EXCEPTIONS_LAKE_CONTRACT_REPO_PATH` at a local git checkout of the Law Firm OS Semantic Substrate contract repository (tests copy contract surfaces into a temporary fixture and temporarily align the lock to that fixture’s SHA; see `docs/LOCAL_DEV.md`).
-4. `python scripts/run_full_pytest.py`
+This is one of seven repositories that together sketch an operating system for a law firm that uses AI under supervision. Each one runs on its own with synthetic data.
 
-GitHub Actions runs the same sequence: lock check, shallow checkout of the public Law Firm OS Semantic Substrate contract repository at the pinned SHA, then `python scripts/run_full_pytest.py`. No production services and no firm data.
+| Repository | What it does |
+| --- | --- |
+| [LawFirm-os-semantic-substrate](https://github.com/lowelltwong-alt/LawFirm-os-semantic-substrate) | The shared contracts: schemas, vocabularies, and governance rules the others pin to |
+| [LawFirm-os-intake](https://github.com/lowelltwong-alt/LawFirm-os-intake) | Reads a new case package and prepares a budget proposal for human review |
+| [LawFirm-os-orchestrator](https://github.com/lowelltwong-alt/LawFirm-os-orchestrator) | Runs gated AI workflows and writes an evidence packet for every run |
+| [LawFirm-os-legal-knowledge-runtime](https://github.com/lowelltwong-alt/LawFirm-os-legal-knowledge-runtime) | Checks documents before indexing and assembles context bundles with provenance |
+| [LawFirm-os-exceptions-lake-runtime](https://github.com/lowelltwong-alt/LawFirm-os-exceptions-lake-runtime) | Stores the moments a workflow fails or escalates, as evidence that can be trusted |
+| [LawFirm-os-skills-registry](https://github.com/lowelltwong-alt/LawFirm-os-skills-registry) | Screens agent skills for security problems before they can be installed |
+| [law-firm-digital-twin](https://github.com/lowelltwong-alt/law-firm-digital-twin) | Simulates a traditional firm and an AI-first firm on the same lawsuit, blind |
 
-Use `python scripts/run_full_pytest.py` for full or focused pytest runs. Direct pytest invocation is blocked by `config/validation-runtime-policy.yaml` so local and agent validation always gets the required long timeout ceiling.
+## Names and sibling repositories
+
+Canonical machine name: `exceptions-lake-runtime-main`. Human label: Law Firm OS Exceptions Lake Runtime. Plane: evidence. Sibling repos: `LawFirm-os-semantic-substrate` (control plane), `LawFirm-os-orchestrator` (execution plane). For sibling-repo names and authority order across repos, see substrate `governance/CROSS_REPO_MAP.md`.
 
 ## Intake Lake Admission Review
 
@@ -90,49 +174,6 @@ Use `python scripts/run_full_pytest.py` for full or focused pytest runs. Direct 
 The docket keeps all intake/carrier evidence admission future-facing and fail-closed: no SQLite migration is authorized, no email or portal connector is enabled, every future carrier rejection notice must land in a deterministic known bucket or `unknown_or_new_rejection_pattern`, appeal records require human authorization refs, and budget actuals comparisons keep proposed, compliant, approved-if-known, actual, and disallowed amounts separate.
 
 `scripts/validate_intake_lake_admission_review_packet.py` validates the Orchestrator-produced `intake_lake_admission_review_packet.v0_1` artifact as local review evidence only. It recomputes hashes and rejects any packet that tries to authorize Lake writes, SQLite writes, raw-payload storage, real-data admission, external writes, canonical route/event assignment, or admitted records.
-
-## Local setup
-
-1. Clone or otherwise obtain a local git checkout of your Law Firm OS Semantic Substrate contract repository (example slug: `your-org/LawFirm-os-semantic-substrate`) on the branch or SHA you want the runtime to consume. A plain ZIP extraction without `.git` metadata will fail closed.
-2. Set the contract repo path:
-
-```powershell
-$env:EXCEPTIONS_LAKE_CONTRACT_REPO_PATH = 'C:\path\to\LawFirm-os-semantic-substrate'
-```
-
-3. Install the runtime repo in editable mode:
-
-```powershell
-python -m pip install -e ".[dev]"
-```
-
-4. Run tests:
-
-```powershell
-python scripts/run_full_pytest.py
-```
-
-5. Refresh the contract pin when you intentionally move to a new contract-repo SHA:
-
-```powershell
-python scripts/update_contract_lock.py
-```
-
-## Local CLI
-
-After installing the repo in editable mode, you can use the local CLI:
-
-```powershell
-exceptions-lake health
-exceptions-lake ingest-synthetic examples/synthetic_exception_event.json
-exceptions-lake list-events
-exceptions-lake build-pressure-candidate
-exceptions-lake non-synthetic-preflight examples/non_synthetic_readiness.example.json
-exceptions-lake refresh-contract-lock
-```
-
-The readiness example is metadata-only and dry-run-only. Replace
-`contract_sha` with the currently pinned contract SHA before expecting a ready result.
 
 ## Contract consumption
 

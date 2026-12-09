@@ -79,10 +79,10 @@ It must not:
 `contracts.lock.json` points to:
 
 - `contract_repo: LawFirm-os-semantic-substrate`
-- `contract_sha: 43991155f0286e6d8bc5ba0bfe6b42407b1b3f12`
+- `contract_sha: 8b0129eafcb8558b71d2d54e5f4a4dc6e922caeb`
 - `generated_by: exceptions-lake-runtime-main`
 
-Tests that load contracts require `EXCEPTIONS_LAKE_CONTRACT_REPO_PATH` to point at a local sibling checkout of `LawFirm-os-semantic-substrate`.
+Tests that load contracts need a git checkout of `LawFirm-os-semantic-substrate`. `python scripts/run_full_pytest.py` resolves one automatically: an explicit `EXCEPTIONS_LAKE_CONTRACT_REPO_PATH` wins, then a sibling checkout, then `scripts/bootstrap_contracts.py` fetches the pinned `contract_sha` into the git-ignored `.contracts/` cache.
 
 ## Data Flow Map
 
