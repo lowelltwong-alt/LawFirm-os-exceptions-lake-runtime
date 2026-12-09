@@ -46,3 +46,26 @@ jobs:
         env:
           EXCEPTIONS_LAKE_CONTRACT_REPO_PATH: ${{ github.workspace }}/LawFirm-os-semantic-substrate
         run: python scripts/run_full_pytest.py
+
+  fresh-clone:
+    # Proves the README quickstart: no sibling checkout, no env vars. The demo
+    # and the test wrapper fetch the pinned contract commit by themselves.
+    name: Fresh clone quickstart
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout runtime repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install package and test dependencies
+        run: python -m pip install -e ".[dev]"
+
+      - name: Run the one-command demo
+        run: python scripts/demo.py
+
+      - name: Run tests with no contract path configured
+        run: python scripts/run_full_pytest.py

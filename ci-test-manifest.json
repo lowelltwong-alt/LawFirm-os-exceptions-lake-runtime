@@ -658,6 +658,52 @@
       ],
       "expected_runtime_seconds": 5,
       "full_regression_required": false
+    },
+    {
+      "test_id": "LawFirm-os-exceptions-lake-runtime.tests.test_contract_bootstrap.v1",
+      "language": "python",
+      "framework": "pytest",
+      "artifact_type": "pytest_file",
+      "path": "tests/test_contract_bootstrap.py",
+      "runner_command": "python scripts/run_full_pytest.py tests/test_contract_bootstrap.py -q",
+      "owning_repo": "LawFirm-os-exceptions-lake-runtime",
+      "owning_plane": "exception_lake",
+      "architecture_surface": [
+        "contract_pin_consumption",
+        "validation_runtime_policy",
+        "agent_validation_surface"
+      ],
+      "risk_tier": "high",
+      "change_classes_covered": [
+        "test_artifact_change",
+        "ci_change",
+        "contract_consumption_change"
+      ],
+      "trigger_patterns": [
+        "scripts/bootstrap_contracts.py",
+        "scripts/run_full_pytest.py",
+        "scripts/demo.py",
+        "contracts.lock.json",
+        "tests/test_contract_bootstrap.py",
+        ".github/workflows/ci.yml"
+      ],
+      "markers": [
+        "pytest",
+        "exception_lake",
+        "high"
+      ],
+      "upstream_dependencies": [],
+      "downstream_dependencies": [],
+      "must_run_when": [
+        "fresh-clone contract bootstrap or the pytest wrapper changes",
+        "contracts.lock.json pin changes"
+      ],
+      "must_not_validate": [
+        "contract content or canonical semantics",
+        "a contract source that is not a git checkout at the pinned SHA"
+      ],
+      "expected_runtime_seconds": 5,
+      "full_regression_required": false
     }
   ],
   "explicit_test_artifact_exclusions": [

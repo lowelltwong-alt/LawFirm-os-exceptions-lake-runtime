@@ -1,5 +1,14 @@
 # Recent Work
 
+## 2026-12-09 - Fresh-Clone Contract Bootstrap and Demo
+
+- Added `scripts/bootstrap_contracts.py`, which fetches exactly the Semantic Substrate commit pinned in `contracts.lock.json` into the git-ignored `.contracts/` cache and verifies the checkout SHA. No contract content is vendored into this repo.
+- `scripts/run_full_pytest.py` now resolves a contract checkout on its own (explicit `EXCEPTIONS_LAKE_CONTRACT_REPO_PATH`, then a sibling checkout, then the pinned cache), so the full suite passes from a bare clone. The direct-pytest block and timeout policy are unchanged.
+- Added `scripts/demo.py`, a one-command synthetic walkthrough that also serves as a CI smoke test, and a `Fresh clone quickstart` CI job that runs the demo and suite with no contract path configured.
+- Added `tests/test_contract_bootstrap.py` (offline, uses a throwaway local git repo) and registered it in `ci-test-manifest.json`.
+- Rewrote the top of `README.md` in plain language and corrected stale contract-pin SHAs in `AGENTS.md`, `AI_TABLE_OF_CONTENTS.md`, and `ENDPOINTS_AND_COMMANDS.md` to match the lock (`8b0129eafcb8558b71d2d54e5f4a4dc6e922caeb`).
+- No schemas, route IDs, event classes, runtime authority, model calls, external writes, Substrate writes, or canon promotion behavior were added. Runtime source under `src/` is unchanged.
+
 ## 2026-05-07 - Substrate Contract Lock Sync
 
 - Refreshed `contracts.lock.json` to pin the currently released Semantic Substrate commit `43991155f0286e6d8bc5ba0bfe6b42407b1b3f12`.

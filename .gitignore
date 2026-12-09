@@ -3,6 +3,7 @@
 .pytest-tmp-root/
 .pytest_cache/
 runtime_data/
+.contracts/
 __pycache__/
 *.py[cod]
 *.egg-info/
